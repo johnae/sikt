@@ -78,7 +78,9 @@ pub(crate) struct CharSet {
     negated: bool,
     /// Also match characters whose simple case variant is in the set.
     fold: bool,
-    ascii: u128,
+    /// One bit per ASCII character. Two halves because a `u128` would align
+    /// patterns to 16 bytes (see the test in `syntax::ast`).
+    ascii: [u64; 2],
 }
 
 impl CharSet {
@@ -96,7 +98,7 @@ impl CharSet {
             kinds,
             negated,
             fold: false,
-            ascii: 0,
+            ascii: [0; 2],
         }
         .with_ascii()
     }
@@ -107,9 +109,11 @@ impl CharSet {
     }
 
     fn with_ascii(mut self) -> Self {
-        self.ascii = (0..128u8)
-            .filter(|&b| self.matches_slow(b as char))
-            .fold(0, |bits, b| bits | 1 << b);
+        let mut ascii = [0; 2];
+        for b in (0..128u8).filter(|&b| self.matches_slow(b as char)) {
+            ascii[usize::from(b / 64)] |= 1 << (b % 64);
+        }
+        self.ascii = ascii;
         self
     }
 
@@ -129,7 +133,7 @@ impl CharSet {
     #[inline]
     pub(crate) fn matches(&self, c: char) -> bool {
         if c.is_ascii() {
-            self.ascii >> c as u32 & 1 == 1
+            self.ascii[c as usize / 64] >> (c as u32 % 64) & 1 == 1
         } else {
             self.matches_slow(c)
         }

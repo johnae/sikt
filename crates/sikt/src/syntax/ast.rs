@@ -460,3 +460,17 @@ pub(crate) struct Ast {
     pub unused_rules: Vec<(String, Span)>,
     pub statements: Statements,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With 16-byte alignment most patterns start with padding, and moving one
+    /// copies whatever was on the stack there. macOS 26's malloc leaves its
+    /// "this block is free" marks on the stack and looks for them at the start
+    /// of a block, so now and then freeing a live pattern aborted.
+    #[test]
+    fn no_padding_in_front() {
+        assert!(align_of::<Expr>() <= align_of::<u64>());
+    }
+}
